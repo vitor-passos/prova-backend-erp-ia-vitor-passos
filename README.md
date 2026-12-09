@@ -160,39 +160,101 @@ Questão 4
 
     Subir a API (a partir da pasta question4):
 
-        python3 -m venv .venv
-        .venv/bin/pip install -r requirements.txt
-        .venv/bin/uvicorn app.main:app --reload
+        docker compose up --build
 
-    A documentação interativa fica em http://127.0.0.1:8000/docs.
+    A documentação interativa fica em http://127.0.0.1:8004/docs.
 
-    Testes automatizados (na pasta question4, com o venv já criado):
+    Testes automatizados (na pasta question4):
 
-        .venv/bin/pytest tests -q
+        docker compose run --rm api pytest tests -q
 
     Testes manuais:
 
-        Caminho feliz (as três fontes ok):
+        Caminho feliz:
 
-            curl "http://127.0.0.1:8000/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1"
+            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1"
 
         Timeout só no estoque (financeiro e cliente seguem ok, status parcial):
 
-            curl "http://127.0.0.1:8000/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_estoque"
+            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_estoque"
 
-        O mesmo vale para simular=timeout_financeiro e simular=timeout_cliente.
+        Timeout só no financeiro (estoque e cliente seguem ok, status parcial):
+
+            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_financeiro"
+
+        Timeout só no cliente (estoque e financeiro seguem ok, status parcial):
+
+            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_cliente"
 
         Retry no financeiro (a 1ª tentativa falha, a 2ª sucede; tentativas igual a 2 e status ok):
 
-            curl "http://127.0.0.1:8000/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=instavel_financeiro"
+            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=instavel_financeiro"
 
 Questão 6
 
     API de produtos e estoque em question6: CRUD, validação, PostgreSQL, JWT, cache Redis e fila arq.
-
+    
+    Executar e testar: question6/README.md.
     Subir tudo (na pasta question6):
 
         cp .env.example .env
         docker compose up --build
 
     A migração e o usuário admin rodam no start da API. O passo a passo de seed, login, filtros, cache e alerta de estoque baixo está em question6/README.md.
+
+Questão 8
+
+    O módulo em question8 é um agente determinístico, sem provedor de LLM. Uma pergunta em português vira uma ação estruturada (ferramenta + argumentos) e só então a ferramenta consulta os produtos. A versão com modelo real troca o interpretador de regras por um LLM e mantém as ferramentas como código do ERP.
+
+    Executar e testar: question8/README.md.
+
+Questão 9
+
+    Tool / function calling
+
+        O modelo não escreve SQL nem responde o número de estoque de memória. Ele escolhe uma ferramenta cujo schema a aplicação valida antes de executar.
+
+        consultar_estoque (leitura):
+
+            quantidade_maxima: inteiro opcional, estoque estritamente abaixo desse valor
+            nome: texto opcional
+            preco_min e preco_max: número opcional, faixa inclusiva
+
+        criar_pedido (escrita):
+
+            cliente_id: texto obrigatório
+            itens: lista de { sku, quantidade }, quantidade inteira maior que zero
+            observacao: texto opcional
+
+        O retorno da ferramenta volta para o modelo só para ele redigir a frase final. O dado exibido sai do serviço, não do texto gerado.
+
+    MCP
+
+        Eu usaria um servidor MCP na borda do agente, não dentro de cada microsserviço. O servidor publica as ferramentas (consultar_estoque, criar_pedido, consultar_cliente, consultar_titulos) e, por baixo, chama os serviços que já existem:
+
+        - orders-service continua orquestrando o ciclo do pedido (rascunho, pendente, reservado, faturado, cancelado) e é quem recebe criar_pedido. Não passa a ser dono de saldo nem de cobrança.
+        - inventory-service continua a fonte do saldo. consultar_estoque e a reserva disparada pelo pedido falam com ele. A consistência da quantidade fica nesse serviço, inclusive com concorrência.
+        - billing-service entra como ferramenta de leitura e, depois do estoque reservado, como efeito do fluxo de faturamento. Regra fiscal não sobe para o agente.
+        - customers-service responde status e limite. criar_pedido consulta essa ferramenta antes de abrir o pedido; elegibilidade não é decidida pelo modelo.
+
+        Trocar o LLM não muda esses quatro serviços: muda o cliente do servidor MCP. O mesmo servidor pode atender outro agente depois, porque o contrato é a ferramenta, não o prompt.
+
+    Guardrails
+
+        Ferramenta destrutiva (cancelar_pedido, deletar) não executa na primeira chamada. O servidor devolve que precisa de confirmação, e uma segunda chamada só segue se o argumento confirmado for true e a ação for a mesma que o usuário acabou de ver.
+
+        Argumento fora do schema é recusado antes de chegar no microsserviço. Quantidade negativa, preço inventado ou id que não existe não vira update.
+
+        Estoque, preço, limite e status vêm da ferramenta. Se o modelo narrar um número diferente do retorno, a API ignora a narração.
+
+        Interpretação falha do mesmo jeito que no módulo local: acao nula e erro nao_interpretada, sem resultado inventado. O modelo não ganha uma ferramenta genérica de "executar qualquer coisa".
+
+    Custo, latência e observabilidade
+
+        Cada pergunta registra pergunta, ferramenta, argumentos, latência e o id da chamada. Prompt completo e resposta do provedor entram no log de diagnóstico, sem senha, token ou dado de pagamento.
+
+        Cache só para leitura idêntica (a mesma consultar_estoque com os mesmos argumentos), com TTL curto, porque estoque muda. criar_pedido não é cacheado.
+
+        Chamada ao provedor tem timeout. Se ele estiver fora, o fluxo cai no interpretador de regras do question8 para as perguntas de leitura que ele já reconhece, e recusa escrita em vez de adivinhar.
+
+        Há um teto de chamadas de ferramenta por pergunta. Isso corta loop do modelo e limita o custo quando ele insiste numa ferramenta que já falhou.

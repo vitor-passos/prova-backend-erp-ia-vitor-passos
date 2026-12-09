@@ -91,3 +91,15 @@ curl -s http://127.0.0.1:8000/api/v1/alertas -H "authorization: Bearer $TOKEN"
 ```
 
 Validação rejeita preço negativo, nome vazio e nome só com dígitos. Preço zero é aceito.
+
+## Testes
+
+Na pasta `question6`, sem precisar do Docker. Os testes usam SQLite e um Redis em memória.
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pytest tests -q
+```
+
+Cobrem validação, login, CRUD, filtros, paginação, cache (`X-Cache`), a fila de estoque baixo, o worker do alerta e o `/health`.

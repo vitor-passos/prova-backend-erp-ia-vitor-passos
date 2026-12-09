@@ -185,3 +185,14 @@ Questão 4
         Retry no financeiro (a 1ª tentativa falha, a 2ª sucede; tentativas igual a 2 e status ok):
 
             curl "http://127.0.0.1:8000/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=instavel_financeiro"
+
+Questão 6
+
+    API de produtos e estoque em question6: CRUD, validação, PostgreSQL, JWT, cache Redis e fila arq.
+
+    Subir tudo (na pasta question6):
+
+        cp .env.example .env
+        docker compose up --build
+
+    A migração e o usuário admin rodam no start da API. O passo a passo de seed, login, filtros, cache e alerta de estoque baixo está em question6/README.md.

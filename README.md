@@ -81,3 +81,33 @@ Questão 1.5:
         - Falhas de conexão/pool com PostgreSQL e Redis ou saturação de CPU/memória.
 
         - Inconsistências de reserva de estoque e cobrança (alertas do negócio).
+
+Questão 2:
+
+    app/
+    ├── main.py              # Instancia FastAPI, middlewares, exception handlers e routers
+    ├── core/                # Configurações (env/Pydantic Settings), segurança,JWT, logging e db
+    ├── api/                 # Endpoints HTTP, dependências e serialização de status
+    │   └── v1/
+    │       └── endpoints/
+    ├── schemas/             # Contratos de entrada/saída e validações com Pydantic
+    ├── models/              # Modelos ORM/tabelas do banco de dados
+    ├── repositories/        # Acesso a dados (queries, transações, filtros)
+    ├── services/            # Regras de negócio, casos de uso e orquestração
+    ├── workers/             # Tasks assíncronas / consumidores de fila
+    └── tests/               # Testes unitários, de integração e de endpoints
+
+
+    core/: Centraliza configuração por ambiente, segurança, conexão com banco/Redis e utilitários transversais, evitando leitura espalhada de os.getenv ou lógica de token duplicada.
+
+    api/: recebe a requisição, valida tipos via schemas, injeta dependências (Depends) e chama o service. Não deve conter regra de negócio nem SQL direto.
+
+    schemas/: Define os contratos públicos da API e validações de payload, desacoplando o formato externo (request/response) do modelo interno do banco.
+
+    models/: Representa a estrutura persistida no banco, isolando detalhes de colunas/índices das regras de domínio.
+
+    repositories/: Encapsula consultas, paginação, filtros e operações de persistência. Se a forma de consultar mudar, o impacto fica contido aqui.
+
+    services/: Concentra as regras de negócio (exemplo: impedir venda sem saldo, validar transição de estado, disparar evento/fila). É o core do domínio.
+
+    workers/: Reaproveita services/repositories para processar tarefas fora do ciclo HTTP sem duplicar regras.

@@ -111,3 +111,43 @@ Questão 2:
     services/: Concentra as regras de negócio (exemplo: impedir venda sem saldo, validar transição de estado, disparar evento/fila). É o core do domínio.
 
     workers/: Reaproveita services/repositories para processar tarefas fora do ciclo HTTP sem duplicar regras.
+
+    Impacto em testabilidade e manutenção
+
+        Testabilidade: Como services recebem dependências (como sessão/repositório) por injeção, é simples testar regras de negócio com repositórios fakes/mocks sem subir banco, e testar rotas com TestClient/AsyncClient.
+
+        Manutenção: Mudanças pontuais ficam localizadas, ajustar um campo de resposta mexe em schemas, ajustar uma query mexe em repositories, ajustar uma regra de negócio mexe em services.
+
+    Princípios que inspiram essa estrutura
+
+        SOLID (especialmente Single Responsibility e Dependency Inversion, fazendo camadas de alto nível dependerem de abstrações/interfaces em vez de detalhes concretos).
+
+        Clean Architecture: Mantém as regras de negócio no centro, independentes de framework web (FastAPI) ou banco de dados.
+
+        DDD leve (Domain-Driven Design): Organiza o código em torno de conceitos e operações do domínio.
+
+Questão 3
+
+    - asyncio:
+
+        Como funciona: Usa um event loop em uma única thread. As corrotinas (async def) cedem controle voluntariamente nos pontos de espera (await), sem sobrecarga de troca de contexto de thread/processo.
+
+        Quando usar: Cenários Inbound/Outbound com alto volume de operações de rede ou espera não bloqueante (HTTP async, drivers assíncronos).
+
+        Exemplo em ERP: Consultar simultaneamente APIs externas de frete, consulta cadastral ou fiscal e meio de pagamento/crédito durante o fechamento de um pedido.
+
+    - threading:
+
+        Como funciona: Cria threads do sistema operacional compartilhando a mesma memória do processo.
+
+        Quando usar: Tarefas Inbound/Outbound quando você precisa usar bibliotecas/SDKs síncronos que não têm versão async, ou paralelismo leve em operações de espera.
+
+        Exemplo em ERP: Processar/enviar lotes de um arquivo CSV grande usando um cliente/driver síncrono ou disparar rotinas de integração legadas bloqueantes em paralelo.
+
+    - multiprocessing :
+
+        Como funciona: Cria processos independentes, cada um com seu próprio interpretador Python, espaço de memória, permitindo rodar tarefas em paralelo real em múltiplos núcleos de CPU.
+
+        Quando usar: Cenários pesados, onde o gargalo é processamento de dados/cálculo. O custo de criar processos e serializar/enviar dados entre eles é maior, então vale a pena quando o volume de cálculo compensa esse overhead.
+
+        Exemplo em ERP: Gerar um relatório pesado em PDF (com gráficos, tabelas extensas e renderização) ou executar cálculos fiscais e custos em lote para milhares de itens.

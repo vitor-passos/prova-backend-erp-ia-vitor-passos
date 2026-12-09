@@ -151,3 +151,37 @@ Questão 3
         Quando usar: Cenários pesados, onde o gargalo é processamento de dados/cálculo. O custo de criar processos e serializar/enviar dados entre eles é maior, então vale a pena quando o volume de cálculo compensa esse overhead.
 
         Exemplo em ERP: Gerar um relatório pesado em PDF (com gráficos, tabelas extensas e renderização) ou executar cálculos fiscais e custos em lote para milhares de itens.
+
+Questão 4
+
+    Endpoint: GET /api/v1/contexto-pedido
+
+    Consulta estoque, financeiro e cliente em paralelo (asyncio.gather). Cada fonte tem timeout próprio e até 2 tentativas. Se uma falhar, a resposta continua 200 com status "parcial".
+
+    Subir a API (a partir da pasta question4):
+
+        python3 -m venv .venv
+        .venv/bin/pip install -r requirements.txt
+        .venv/bin/uvicorn app.main:app --reload
+
+    A documentação interativa fica em http://127.0.0.1:8000/docs.
+
+    Testes automatizados (na pasta question4, com o venv já criado):
+
+        .venv/bin/pytest tests -q
+
+    Testes manuais:
+
+        Caminho feliz (as três fontes ok):
+
+            curl "http://127.0.0.1:8000/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1"
+
+        Timeout só no estoque (financeiro e cliente seguem ok, status parcial):
+
+            curl "http://127.0.0.1:8000/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_estoque"
+
+        O mesmo vale para simular=timeout_financeiro e simular=timeout_cliente.
+
+        Retry no financeiro (a 1ª tentativa falha, a 2ª sucede; tentativas igual a 2 e status ok):
+
+            curl "http://127.0.0.1:8000/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=instavel_financeiro"

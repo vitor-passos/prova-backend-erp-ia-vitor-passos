@@ -3,6 +3,7 @@ from .interpretador import interpretar
 
 
 def responder(pergunta: str) -> dict:
+    """Pergunta, ação escolhida e o que a ferramenta devolveu. Nada é preenchido se a regra não casar."""
     acao = interpretar(pergunta)
     if acao is None:
         return {

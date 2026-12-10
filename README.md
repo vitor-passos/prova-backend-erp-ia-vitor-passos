@@ -1,260 +1,300 @@
-Questão 1.1:
+## Questão 1.1
 
-    Nessa questão, eu dividiria em quatro serviços principais:
+Nessa questão, eu dividiria em quatro serviços principais:
 
-    - Serviço de pedidos (orders-service):
+- Serviço de pedidos (orders-service):
 
-    Esse serviço gerenciaria o ciclo de vida de um pedido, como por exemplo: rascunho, pendente, reservado, faturado ou cancelado. Orquestraria o fluxo de criação sem ser dono das regras internas de saldo ou de cobrança.
+  Esse serviço gerenciaria o ciclo de vida de um pedido, como por exemplo: rascunho, pendente, reservado, faturado ou cancelado. Orquestraria o fluxo de criação sem ser dono das regras internas de saldo ou de cobrança.
 
-    - Serviço de estoque(inventory-service):
+- Serviço de estoque(inventory-service):
 
-    Esse serviço seria a fonta da verdado do saldo e movimentações, como por exemplo: entradas, reservas, baixas ou estornos.
-    Isolando essa parte, protege a consistência de quantidade em cenários de concorrência.
+  Esse serviço seria a fonta da verdado do saldo e movimentações, como por exemplo: entradas, reservas, baixas ou estornos.
+  Isolando essa parte, protege a consistência de quantidade em cenários de concorrência.
 
-    - Serviço de financeiro (billing-service):
+- Serviço de financeiro (billing-service):
 
-    Esse serviço cuida dos títulos, cobranças, condições de pagamento e faturamento, tem as regras fiscais e contábeis
+  Esse serviço cuida dos títulos, cobranças, condições de pagamento e faturamento, tem as regras fiscais e contábeis
 
-    - Serviço de clientes (customers-service):
+- Serviço de clientes (customers-service):
 
-    Esse serviço contem os dados cadastrais, status, limites de crédito. Centralizando validações de crédito e elegibilidade do cliente.
+  Esse serviço contem os dados cadastrais, status, limites de crédito. Centralizando validações de crédito e elegibilidade do cliente.
 
-Questão 1.2:
+## Questão 1.2
 
-    Utizaria ambas aborgagens:
+Utizaria ambas aborgagens:
 
-    Síncrona: para leitura e validação imediata.
-    Assíncrona: para coordenação eventual e efeitos colaterais.
+Síncrona: para leitura e validação imediata.
+Assíncrona: para coordenação eventual e efeitos colaterais.
 
-        Síncrona (REST):
+### Síncrona (REST)
 
-            Quando usar: Quando o usuário ou fluxo atual precisa de uma resposta imediata para prosseguir e a latência de rede é aceitável (exemplos: validar se o cliente está ativo/tem limite antes de abrir o pedido, ou consultar dados pontuais).
+**Quando usar:** Quando o usuário ou fluxo atual precisa de uma resposta imediata para prosseguir e a latência de rede é aceitável (exemplos: validar se o cliente está ativo/tem limite antes de abrir o pedido, ou consultar dados pontuais).
 
-            Cuidados necessários: Timeouts curtos, retries com backoff em falhas transitórias e circuit breaker para evitar efeito cascata.
-        
-        Assíncrona (filas ou mensageria):
+**Cuidados necessários:** Timeouts curtos, retries com backoff em falhas transitórias e circuit breaker para evitar efeito cascata.
 
-            Quando usar: Quando um passo pode ocorrer em seguida sem bloquear a resposta imediata ou quando vários serviços precisam reagir ao mesmo fato (exemplos: PedidoCriado →→ inventory-service reserva itens; EstoqueReservado →→ billing-service gera cobrança, ou em caso de falta de estoque, dispara ReservaEstoqueFalhou para cancelar ou marcar o pedido).
+### Assíncrona (filas ou mensageria)
 
-            Cuidados: Consumidores idempotentes (para lidar com entrega), correlation ID para rastrear o fluxo ponta a ponta.
+**Quando usar:** Quando um passo pode ocorrer em seguida sem bloquear a resposta imediata ou quando vários serviços precisam reagir ao mesmo fato (exemplos: PedidoCriado →→ inventory-service reserva itens; EstoqueReservado →→ billing-service gera cobrança, ou em caso de falta de estoque, dispara ReservaEstoqueFalhou para cancelar ou marcar o pedido).
 
-Questão 1.3:
+**Cuidados:** Consumidores idempotentes (para lidar com entrega), correlation ID para rastrear o fluxo ponta a ponta.
 
-    PostgreSQL: 
-    
-        Banco relacional principal de cada microsserviço (schemas isolados por domínio), garantindo transações ACID (Atomicity, Consistency, Isolation, Durability), integridade referencial local e consultas consistentes para o estado de cada serviço.
+## Questão 1.3
 
-    Redis:
+**PostgreSQL:**
 
-        Cache: Armazenar leituras frequentes e de baixa volatilidade (exemplo: dados de cliente ou consultas de catálogo, saldo com TTL curto), reduzindo carga no PostgreSQL.
+Banco relacional principal de cada microsserviço (schemas isolados por domínio), garantindo transações ACID (Atomicity, Consistency, Isolation, Durability), integridade referencial local e consultas consistentes para o estado de cada serviço.
 
-        Filas/Broker: Suportar filas leves de processamento assíncrono quando a complexidade não exige um broker pesado dedicado.
+**Redis:**
 
-        Pub/Sub: Notificações leves em tempo real (exemplo: atualizar painéis e sessões), sabendo que Pub/Sub puro não guarda histórico para consumidores offline (para eventos duráveis de negócio, prefere-se fila/stream/broker persistente).
+- **Cache:** Armazenar leituras frequentes e de baixa volatilidade (exemplo: dados de cliente ou consultas de catálogo, saldo com TTL curto), reduzindo carga no PostgreSQL.
+- **Filas/Broker:** Suportar filas leves de processamento assíncrono quando a complexidade não exige um broker pesado dedicado.
+- **Pub/Sub:** Notificações leves em tempo real (exemplo: atualizar painéis e sessões), sabendo que Pub/Sub puro não guarda histórico para consumidores offline (para eventos duráveis de negócio, prefere-se fila/stream/broker persistente).
+- **Locks distribuídos:** Evitar condição de corrida em operações críticas concorrentes (exemplo: lock por SKU/item durante reserva de estoque, sempre com TTL para evitar deadlock caso um worker caia).
 
-        Locks distribuídos: Evitar condição de corrida em operações críticas concorrentes (exemplo: lock por SKU/item durante reserva de estoque, sempre com TTL para evitar deadlock caso um worker caia).
+## Questão 1.4
 
-Questão 1.4:
+O API Gateway atua na borda da plataforma como ponto único de entrada para clientes externos/frontends:
 
-    O API Gateway atua na borda da plataforma como ponto único de entrada para clientes externos/frontends:
+- **Roteamento e versionamento:** Direciona requisições para os serviços corretos sem expor topologia interna.
+- **Autenticação e autorização de borda:** Valida JWT/tokens e injeta contexto do usuário nos headers internos.
+- **Rate limiting e proteção:** Protege os serviços contra picos abusivos ou loops de clientes.
+- **Observabilidade e políticas transversais:** Padroniza logs de acesso, métricas HTTP, CORS e headers de rastreamento (X-Request-ID / X-Correlation-ID).
 
-        Roteamento e versionamento: Direciona requisições para os serviços corretos sem expor topologia interna.
+## Questão 1.5
 
-        Autenticação e autorização de borda: Valida JWT/tokens e injeta contexto do usuário nos headers internos.
+**Logs:** Estruturados em JSON , contendo sempre timestamp, level, service, correlation_id e contexto relevante (sem vazar segredos ou dados sensíveis), centralizados em ferramenta de busca, exemplo: Logit.
 
-        Rate limiting e proteção: Protege os serviços contra picos abusivos ou loops de clientes.
+**Métricas:** Coletadas via Prometheus e visualizadas no Grafana (latência, taxa de erro , throughput, uso de conexões/pools).
 
-        Observabilidade e políticas transversais: Padroniza logs de acesso, métricas HTTP, CORS e headers de rastreamento (X-Request-ID / X-Correlation-ID).
+Prioridades de monitoramento em um ERP:
 
-Questão 1.5:
+- Erros e latência em fluxos críticos (criação de pedidos, reserva de estoque, faturamento e cobrança).
+- Filas acumulando ou mensagens indo para DLQ (indica travamento de processamento assíncrono).
+- Falhas de conexão/pool com PostgreSQL e Redis ou saturação de CPU/memória.
+- Inconsistências de reserva de estoque e cobrança (alertas do negócio).
 
-    Logs: Estruturados em JSON , contendo sempre timestamp, level, service, correlation_id e contexto relevante (sem vazar segredos ou dados sensíveis), centralizados em ferramenta de busca, exemplo: Logit.
+## Questão 2
 
-    Métricas: Coletadas via Prometheus e visualizadas no Grafana (latência, taxa de erro , throughput, uso de conexões/pools).
+```text
+app/
+├── main.py              # Instancia FastAPI, middlewares, exception handlers e routers
+├── core/                # Configurações (env/Pydantic Settings), segurança,JWT, logging e db
+├── api/                 # Endpoints HTTP, dependências e serialização de status
+│   └── v1/
+│       └── endpoints/
+├── schemas/             # Contratos de entrada/saída e validações com Pydantic
+├── models/              # Modelos ORM/tabelas do banco de dados
+├── repositories/        # Acesso a dados (queries, transações, filtros)
+├── services/            # Regras de negócio, casos de uso e orquestração
+├── workers/             # Tasks assíncronas / consumidores de fila
+└── tests/               # Testes unitários, de integração e de endpoints
+```
 
-    Prioridades de monitoramento em um ERP:
+**core/:** Centraliza configuração por ambiente, segurança, conexão com banco/Redis e utilitários transversais, evitando leitura espalhada de os.getenv ou lógica de token duplicada.
 
-        - Erros e latência em fluxos críticos (criação de pedidos, reserva de estoque, faturamento e cobrança).
+**api/:** recebe a requisição, valida tipos via schemas, injeta dependências (Depends) e chama o service. Não deve conter regra de negócio nem SQL direto.
 
-        - Filas acumulando ou mensagens indo para DLQ (indica travamento de processamento assíncrono).
+**schemas/:** Define os contratos públicos da API e validações de payload, desacoplando o formato externo (request/response) do modelo interno do banco.
 
-        - Falhas de conexão/pool com PostgreSQL e Redis ou saturação de CPU/memória.
+**models/:** Representa a estrutura persistida no banco, isolando detalhes de colunas/índices das regras de domínio.
 
-        - Inconsistências de reserva de estoque e cobrança (alertas do negócio).
+**repositories/:** Encapsula consultas, paginação, filtros e operações de persistência. Se a forma de consultar mudar, o impacto fica contido aqui.
 
-Questão 2:
+**services/:** Concentra as regras de negócio (exemplo: impedir venda sem saldo, validar transição de estado, disparar evento/fila). É o core do domínio.
 
-    app/
-    ├── main.py              # Instancia FastAPI, middlewares, exception handlers e routers
-    ├── core/                # Configurações (env/Pydantic Settings), segurança,JWT, logging e db
-    ├── api/                 # Endpoints HTTP, dependências e serialização de status
-    │   └── v1/
-    │       └── endpoints/
-    ├── schemas/             # Contratos de entrada/saída e validações com Pydantic
-    ├── models/              # Modelos ORM/tabelas do banco de dados
-    ├── repositories/        # Acesso a dados (queries, transações, filtros)
-    ├── services/            # Regras de negócio, casos de uso e orquestração
-    ├── workers/             # Tasks assíncronas / consumidores de fila
-    └── tests/               # Testes unitários, de integração e de endpoints
+**workers/:** Reaproveita services/repositories para processar tarefas fora do ciclo HTTP sem duplicar regras.
 
+### Impacto em testabilidade e manutenção
 
-    core/: Centraliza configuração por ambiente, segurança, conexão com banco/Redis e utilitários transversais, evitando leitura espalhada de os.getenv ou lógica de token duplicada.
+**Testabilidade:** Como services recebem dependências (como sessão/repositório) por injeção, é simples testar regras de negócio com repositórios fakes/mocks sem subir banco, e testar rotas com TestClient/AsyncClient.
 
-    api/: recebe a requisição, valida tipos via schemas, injeta dependências (Depends) e chama o service. Não deve conter regra de negócio nem SQL direto.
+**Manutenção:** Mudanças pontuais ficam localizadas, ajustar um campo de resposta mexe em schemas, ajustar uma query mexe em repositories, ajustar uma regra de negócio mexe em services.
 
-    schemas/: Define os contratos públicos da API e validações de payload, desacoplando o formato externo (request/response) do modelo interno do banco.
+### Princípios que inspiram essa estrutura
 
-    models/: Representa a estrutura persistida no banco, isolando detalhes de colunas/índices das regras de domínio.
+- **SOLID** (especialmente Single Responsibility e Dependency Inversion, fazendo camadas de alto nível dependerem de abstrações/interfaces em vez de detalhes concretos).
+- **Clean Architecture:** Mantém as regras de negócio no centro, independentes de framework web (FastAPI) ou banco de dados.
+- **DDD leve (Domain-Driven Design):** Organiza o código em torno de conceitos e operações do domínio.
 
-    repositories/: Encapsula consultas, paginação, filtros e operações de persistência. Se a forma de consultar mudar, o impacto fica contido aqui.
+## Questão 3
 
-    services/: Concentra as regras de negócio (exemplo: impedir venda sem saldo, validar transição de estado, disparar evento/fila). É o core do domínio.
+- **asyncio:**
 
-    workers/: Reaproveita services/repositories para processar tarefas fora do ciclo HTTP sem duplicar regras.
+  **Como funciona:** Usa um event loop em uma única thread. As corrotinas (async def) cedem controle voluntariamente nos pontos de espera (await), sem sobrecarga de troca de contexto de thread/processo.
 
-    Impacto em testabilidade e manutenção
+  **Quando usar:** Cenários Inbound/Outbound com alto volume de operações de rede ou espera não bloqueante (HTTP async, drivers assíncronos).
 
-        Testabilidade: Como services recebem dependências (como sessão/repositório) por injeção, é simples testar regras de negócio com repositórios fakes/mocks sem subir banco, e testar rotas com TestClient/AsyncClient.
+  **Exemplo em ERP:** Consultar simultaneamente APIs externas de frete, consulta cadastral ou fiscal e meio de pagamento/crédito durante o fechamento de um pedido.
 
-        Manutenção: Mudanças pontuais ficam localizadas, ajustar um campo de resposta mexe em schemas, ajustar uma query mexe em repositories, ajustar uma regra de negócio mexe em services.
+- **threading:**
 
-    Princípios que inspiram essa estrutura
+  **Como funciona:** Cria threads do sistema operacional compartilhando a mesma memória do processo.
 
-        SOLID (especialmente Single Responsibility e Dependency Inversion, fazendo camadas de alto nível dependerem de abstrações/interfaces em vez de detalhes concretos).
+  **Quando usar:** Tarefas Inbound/Outbound quando você precisa usar bibliotecas/SDKs síncronos que não têm versão async, ou paralelismo leve em operações de espera.
 
-        Clean Architecture: Mantém as regras de negócio no centro, independentes de framework web (FastAPI) ou banco de dados.
+  **Exemplo em ERP:** Processar/enviar lotes de um arquivo CSV grande usando um cliente/driver síncrono ou disparar rotinas de integração legadas bloqueantes em paralelo.
 
-        DDD leve (Domain-Driven Design): Organiza o código em torno de conceitos e operações do domínio.
+- **multiprocessing :**
 
-Questão 3
+  **Como funciona:** Cria processos independentes, cada um com seu próprio interpretador Python, espaço de memória, permitindo rodar tarefas em paralelo real em múltiplos núcleos de CPU.
 
-    - asyncio:
+  **Quando usar:** Cenários pesados, onde o gargalo é processamento de dados/cálculo. O custo de criar processos e serializar/enviar dados entre eles é maior, então vale a pena quando o volume de cálculo compensa esse overhead.
 
-        Como funciona: Usa um event loop em uma única thread. As corrotinas (async def) cedem controle voluntariamente nos pontos de espera (await), sem sobrecarga de troca de contexto de thread/processo.
+  **Exemplo em ERP:** Gerar um relatório pesado em PDF (com gráficos, tabelas extensas e renderização) ou executar cálculos fiscais e custos em lote para milhares de itens.
 
-        Quando usar: Cenários Inbound/Outbound com alto volume de operações de rede ou espera não bloqueante (HTTP async, drivers assíncronos).
+## Questão 4
 
-        Exemplo em ERP: Consultar simultaneamente APIs externas de frete, consulta cadastral ou fiscal e meio de pagamento/crédito durante o fechamento de um pedido.
+Endpoint: `GET /api/v1/contexto-pedido`
 
-    - threading:
+Consulta estoque, financeiro e cliente em paralelo (asyncio.gather). Cada fonte tem timeout próprio e até 2 tentativas. Se uma falhar, a resposta continua 200 com status "parcial".
 
-        Como funciona: Cria threads do sistema operacional compartilhando a mesma memória do processo.
+Subir a API (a partir da pasta question4):
 
-        Quando usar: Tarefas Inbound/Outbound quando você precisa usar bibliotecas/SDKs síncronos que não têm versão async, ou paralelismo leve em operações de espera.
+```bash
+docker compose up --build
+```
 
-        Exemplo em ERP: Processar/enviar lotes de um arquivo CSV grande usando um cliente/driver síncrono ou disparar rotinas de integração legadas bloqueantes em paralelo.
+A documentação interativa fica em http://127.0.0.1:8004/docs.
 
-    - multiprocessing :
+Testes automatizados (na pasta question4):
 
-        Como funciona: Cria processos independentes, cada um com seu próprio interpretador Python, espaço de memória, permitindo rodar tarefas em paralelo real em múltiplos núcleos de CPU.
+```bash
+docker compose run --rm api pytest tests -q
+```
 
-        Quando usar: Cenários pesados, onde o gargalo é processamento de dados/cálculo. O custo de criar processos e serializar/enviar dados entre eles é maior, então vale a pena quando o volume de cálculo compensa esse overhead.
+### Testes manuais
 
-        Exemplo em ERP: Gerar um relatório pesado em PDF (com gráficos, tabelas extensas e renderização) ou executar cálculos fiscais e custos em lote para milhares de itens.
+Caminho feliz:
 
-Questão 4
+```bash
+curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1"
+```
 
-    Endpoint: GET /api/v1/contexto-pedido
+Timeout só no estoque (financeiro e cliente seguem ok, status parcial):
 
-    Consulta estoque, financeiro e cliente em paralelo (asyncio.gather). Cada fonte tem timeout próprio e até 2 tentativas. Se uma falhar, a resposta continua 200 com status "parcial".
+```bash
+curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_estoque"
+```
 
-    Subir a API (a partir da pasta question4):
+Timeout só no financeiro (estoque e cliente seguem ok, status parcial):
 
-        docker compose up --build
+```bash
+curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_financeiro"
+```
 
-    A documentação interativa fica em http://127.0.0.1:8004/docs.
+Timeout só no cliente (estoque e financeiro seguem ok, status parcial):
 
-    Testes automatizados (na pasta question4):
+```bash
+curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_cliente"
+```
 
-        docker compose run --rm api pytest tests -q
+Retry no financeiro (a 1ª tentativa falha, a 2ª sucede; tentativas igual a 2 e status ok):
 
-    Testes manuais:
+```bash
+curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=instavel_financeiro"
+```
 
-        Caminho feliz:
+## Questão 6
 
-            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1"
+API de produtos e estoque em question6: CRUD, validação, PostgreSQL, JWT, cache Redis e fila arq.
 
-        Timeout só no estoque (financeiro e cliente seguem ok, status parcial):
+Executar e testar: question6/README.md.
+Subir tudo (na pasta question6):
 
-            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_estoque"
+```bash
+cp .env.example .env
+docker compose up --build
+```
 
-        Timeout só no financeiro (estoque e cliente seguem ok, status parcial):
+A migração e o usuário admin rodam no start da API. O passo a passo de seed, login, filtros, cache e alerta de estoque baixo está em question6/README.md.
 
-            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_financeiro"
+## Questão 8
 
-        Timeout só no cliente (estoque e financeiro seguem ok, status parcial):
+O módulo em question8 é um agente determinístico, sem provedor de LLM. Uma pergunta em português vira uma ação estruturada (ferramenta + argumentos) e só então a ferramenta consulta os produtos. A versão com modelo real troca o interpretador de regras por um LLM e mantém as ferramentas como código do ERP.
 
-            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=timeout_cliente"
+Executar e testar: question8/README.md.
 
-        Retry no financeiro (a 1ª tentativa falha, a 2ª sucede; tentativas igual a 2 e status ok):
+## Questão 9
 
-            curl "http://127.0.0.1:8004/api/v1/contexto-pedido?cliente_id=C1&sku=SKU-1&simular=instavel_financeiro"
+### Tool / function calling
 
-Questão 6
+O modelo não escreve SQL nem responde o número de estoque de memória. Ele escolhe uma ferramenta cujo schema a aplicação valida antes de executar.
 
-    API de produtos e estoque em question6: CRUD, validação, PostgreSQL, JWT, cache Redis e fila arq.
-    
-    Executar e testar: question6/README.md.
-    Subir tudo (na pasta question6):
+**consultar_estoque (leitura):**
 
-        cp .env.example .env
-        docker compose up --build
+- quantidade_maxima: inteiro opcional, estoque estritamente abaixo desse valor
+- nome: texto opcional
+- preco_min e preco_max: número opcional, faixa inclusiva
 
-    A migração e o usuário admin rodam no start da API. O passo a passo de seed, login, filtros, cache e alerta de estoque baixo está em question6/README.md.
+**criar_pedido (escrita):**
 
-Questão 8
+- cliente_id: texto obrigatório
+- itens: lista de { sku, quantidade }, quantidade inteira maior que zero
+- observacao: texto opcional
 
-    O módulo em question8 é um agente determinístico, sem provedor de LLM. Uma pergunta em português vira uma ação estruturada (ferramenta + argumentos) e só então a ferramenta consulta os produtos. A versão com modelo real troca o interpretador de regras por um LLM e mantém as ferramentas como código do ERP.
+O retorno da ferramenta volta para o modelo só para ele redigir a frase final. O dado exibido sai do serviço, não do texto gerado.
 
-    Executar e testar: question8/README.md.
+### MCP
 
-Questão 9
+Eu usaria um servidor MCP na borda do agente, não dentro de cada microsserviço. O servidor publica as ferramentas (consultar_estoque, criar_pedido, consultar_cliente, consultar_titulos) e, por baixo, chama os serviços que já existem:
 
-    Tool / function calling
+- orders-service continua orquestrando o ciclo do pedido (rascunho, pendente, reservado, faturado, cancelado) e é quem recebe criar_pedido. Não passa a ser dono de saldo nem de cobrança.
+- inventory-service continua a fonte do saldo. consultar_estoque e a reserva disparada pelo pedido falam com ele. A consistência da quantidade fica nesse serviço, inclusive com concorrência.
+- billing-service entra como ferramenta de leitura e, depois do estoque reservado, como efeito do fluxo de faturamento. Regra fiscal não sobe para o agente.
+- customers-service responde status e limite. criar_pedido consulta essa ferramenta antes de abrir o pedido; elegibilidade não é decidida pelo modelo.
 
-        O modelo não escreve SQL nem responde o número de estoque de memória. Ele escolhe uma ferramenta cujo schema a aplicação valida antes de executar.
+Trocar o LLM não muda esses quatro serviços: muda o cliente do servidor MCP. O mesmo servidor pode atender outro agente depois, porque o contrato é a ferramenta, não o prompt.
 
-        consultar_estoque (leitura):
+### Guardrails
 
-            quantidade_maxima: inteiro opcional, estoque estritamente abaixo desse valor
-            nome: texto opcional
-            preco_min e preco_max: número opcional, faixa inclusiva
+Ferramenta destrutiva (cancelar_pedido, deletar) não executa na primeira chamada. O servidor devolve que precisa de confirmação, e uma segunda chamada só segue se o argumento confirmado for true e a ação for a mesma que o usuário acabou de ver.
 
-        criar_pedido (escrita):
+Argumento fora do schema é recusado antes de chegar no microsserviço. Quantidade negativa, preço inventado ou id que não existe não vira update.
 
-            cliente_id: texto obrigatório
-            itens: lista de { sku, quantidade }, quantidade inteira maior que zero
-            observacao: texto opcional
+Estoque, preço, limite e status vêm da ferramenta. Se o modelo narrar um número diferente do retorno, a API ignora a narração.
 
-        O retorno da ferramenta volta para o modelo só para ele redigir a frase final. O dado exibido sai do serviço, não do texto gerado.
+Interpretação falha do mesmo jeito que no módulo local: acao nula e erro nao_interpretada, sem resultado inventado. O modelo não ganha uma ferramenta genérica de "executar qualquer coisa".
 
-    MCP
+### Custo, latência e observabilidade
 
-        Eu usaria um servidor MCP na borda do agente, não dentro de cada microsserviço. O servidor publica as ferramentas (consultar_estoque, criar_pedido, consultar_cliente, consultar_titulos) e, por baixo, chama os serviços que já existem:
+Cada pergunta registra pergunta, ferramenta, argumentos, latência e o id da chamada. Prompt completo e resposta do provedor entram no log de diagnóstico, sem senha, token ou dado de pagamento.
 
-        - orders-service continua orquestrando o ciclo do pedido (rascunho, pendente, reservado, faturado, cancelado) e é quem recebe criar_pedido. Não passa a ser dono de saldo nem de cobrança.
-        - inventory-service continua a fonte do saldo. consultar_estoque e a reserva disparada pelo pedido falam com ele. A consistência da quantidade fica nesse serviço, inclusive com concorrência.
-        - billing-service entra como ferramenta de leitura e, depois do estoque reservado, como efeito do fluxo de faturamento. Regra fiscal não sobe para o agente.
-        - customers-service responde status e limite. criar_pedido consulta essa ferramenta antes de abrir o pedido; elegibilidade não é decidida pelo modelo.
+Cache só para leitura idêntica (a mesma consultar_estoque com os mesmos argumentos), com TTL curto, porque estoque muda. criar_pedido não é cacheado.
 
-        Trocar o LLM não muda esses quatro serviços: muda o cliente do servidor MCP. O mesmo servidor pode atender outro agente depois, porque o contrato é a ferramenta, não o prompt.
+Chamada ao provedor tem timeout. Se ele estiver fora, o fluxo cai no interpretador de regras do question8 para as perguntas de leitura que ele já reconhece, e recusa escrita em vez de adivinhar.
 
-    Guardrails
+Há um teto de chamadas de ferramenta por pergunta. Isso corta loop do modelo e limita o custo quando ele insiste numa ferramenta que já falhou.
 
-        Ferramenta destrutiva (cancelar_pedido, deletar) não executa na primeira chamada. O servidor devolve que precisa de confirmação, e uma segunda chamada só segue se o argumento confirmado for true e a ação for a mesma que o usuário acabou de ver.
+## Questão 10
 
-        Argumento fora do schema é recusado antes de chegar no microsserviço. Quantidade negativa, preço inventado ou id que não existe não vira update.
+- A minha reação seria orientada a métricas. Primeiro entenderia o volume, a latência exigida e onde está o gargalo real antes de opinar.
+- Go faz sentido? Sim. Goroutines oferecem alta concorrência com baixo consumo de memória, o runtime tem overhead baixo para ingestão/throughput contínuo e o binário único simplifica build e deploy
+- O custo é maior verbosidade, manutenção de mais uma linguagem no stack, e a curva de aprendizagem da equipe.
+- Se discordasse: Argumentaria com base em gargalo real (exemplo: se o tempo vai todo em I/O de banco/rede, trocar de linguagem pode dar pouco ganho), custo de manter duas stacks e alternativas mais simples (como otimizar o serviço Python com asyncio/lotes ou isolar só o trecho crítico).
+- Já tenho experiencia com Go, mas se não tivesse: Faria uma imersão rápida nos fundamentos e idiomatismo (erros, context.Context, goroutines, channels, go test), entregaria uma fatia vertical pequena com benchmarks de carga e pediria code review próximo do time para garantir qualidade desde o início.
 
-        Estoque, preço, limite e status vêm da ferramenta. Se o modelo narrar um número diferente do retorno, a API ignora a narração.
+## Uso de IA
 
-        Interpretação falha do mesmo jeito que no módulo local: acao nula e erro nao_interpretada, sem resultado inventado. O modelo não ganha uma ferramenta genérica de "executar qualquer coisa".
+Nas questões 4, 6 e 8 usei o Cursor para gerar a implementação e os trechos de README que explicam como subir e testar. Eu defini o que cada uma precisava cumprir e revisei o resultado rodando os projetos, não só lendo o diff.
 
-    Custo, latência e observabilidade
+O que eu revisei na prática:
 
-        Cada pergunta registra pergunta, ferramenta, argumentos, latência e o id da chamada. Prompt completo e resposta do provedor entram no log de diagnóstico, sem senha, token ou dado de pagamento.
+- Questão 4: conferi o endpoint de contexto do pedido, pedi os curls de falha parcial (timeout de cada fonte) e a troca da porta para 8004, para não colidir com a questão 6.
+- Questão 6: subi o compose, encontrei o NameError no startup (imports de Redis e settings) e validei de novo depois da correção. A suíte de testes entraram nessa revisão.
+- Questão 8: conferi o agente local e a API na porta 8008.
 
-        Cache só para leitura idêntica (a mesma consultar_estoque com os mesmos argumentos), com TTL curto, porque estoque muda. criar_pedido não é cacheado.
+Decisões que mantive depois de ler o código: SQLAlchemy assíncrono com Alembic, fila arq, cache só do GET por id, e o interpretador da questão 8 por regras, sem chamar um provedor de LLM.
 
-        Chamada ao provedor tem timeout. Se ele estiver fora, o fluxo cai no interpretador de regras do question8 para as perguntas de leitura que ele já reconhece, e recusa escrita em vez de adivinhar.
+## Questão 11
 
-        Há um teto de chamadas de ferramenta por pergunta. Isso corta loop do modelo e limita o custo quando ele insiste numa ferramenta que já falhou.
+Link do meu Github: https://github.com/vitor-passos
+
+Projeto escolhido: https://github.com/vitor-passos/load_database_go
+
+Este projeto tem como objetivo ler o arquivo com grande quantidade de linhas, processar os dados nele contidos e salvá-los em um banco de dados relacional.
+
+- Escrito em Golang
+- Database escolhida: Postgresql
+- Docker
+
+Maior dificuldade foi entender como funciona threads na linguagem Go, que são chamados de workers, com essa técnica melhorou significamente o tempo de leitura do arquivo.

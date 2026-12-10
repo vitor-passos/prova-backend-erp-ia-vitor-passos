@@ -1,3 +1,5 @@
+"""Mocks de estoque, financeiro e cliente. O atraso simula rede; simular força timeout ou falha transitória."""
+
 import asyncio
 from typing import Literal
 

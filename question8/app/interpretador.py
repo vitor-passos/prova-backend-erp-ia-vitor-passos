@@ -1,3 +1,8 @@
+"""Regras no lugar de um LLM. Sem correspondência, devolve None em vez de inventar um filtro.
+
+Preço é avaliado antes de estoque: "preço abaixo de 10" também contém "abaixo de".
+"""
+
 import re
 import unicodedata
 
@@ -55,6 +60,7 @@ def _numero(valor: str) -> float:
 
 
 def _normalizar(texto: str) -> str:
+    """Tira acento para a regra de "preço" também aceitar "preco"."""
     texto = texto.strip().lower()
     sem_acento = unicodedata.normalize("NFD", texto)
     return "".join(caractere for caractere in sem_acento if unicodedata.category(caractere) != "Mn")

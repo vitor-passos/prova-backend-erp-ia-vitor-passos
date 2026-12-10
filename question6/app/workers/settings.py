@@ -13,6 +13,7 @@ async def shutdown(ctx: dict) -> None:
 
 
 class WorkerSettings:
+    """O healthcheck do container chama `arq ... --check`, que lê health_check_key no Redis."""
     functions = [alertar_estoque_baixo]
     redis_settings = redis_settings_from_url(settings.redis_url)
     on_startup = startup

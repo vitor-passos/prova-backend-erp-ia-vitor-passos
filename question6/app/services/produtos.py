@@ -14,6 +14,7 @@ from app.services.cache import gravar_produto, invalidar_produto, obter_produto
 
 
 def _filtro_nome(nome: str) -> str:
+    # % e _ são curingas do LIKE; sem isso a busca do usuário viraria padrão.
     escapado = nome.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escapado}%"
 
@@ -96,6 +97,7 @@ async def atualizar_produto(
     await session.refresh(produto)
     await invalidar_produto(redis, produto.id)
 
+    # Só avisa na descida: já estava acima do limite e a quantidade nova ficou nele ou abaixo.
     limite = settings.estoque_baixo_limite
     cruzou_limite = (
         "quantidade_em_estoque" in alteracoes

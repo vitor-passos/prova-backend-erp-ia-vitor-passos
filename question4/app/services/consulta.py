@@ -1,3 +1,5 @@
+"""Consulta as três fontes ao mesmo tempo. O timeout é de cada chamada, não do conjunto."""
+
 import asyncio
 from collections.abc import Awaitable, Callable
 
@@ -24,7 +26,7 @@ async def executar_com_retry(
     timeout: float = TIMEOUT_PADRAO,
     max_tentativas: int = MAX_TENTATIVAS,
 ) -> ResultadoFonte:
-    """Timeout individual e retry. Falha vira resultado, sem propagar a exceção."""
+    """Cada tentativa cria uma corrotina nova: wait_for cancela a anterior."""
     ultimo_erro = "erro desconhecido"
     for tentativa in range(1, max_tentativas + 1):
         try:
@@ -72,6 +74,7 @@ async def consultar_contexto(
                 cliente_id, simular=simular, tentativa=tentativa
             ),
         ),
+        # Uma exceção que escape do retry vira erro daquela fonte; as outras seguem.
         return_exceptions=True,
     )
     fontes = {

@@ -14,6 +14,7 @@ async def alertar_estoque_baixo(ctx: dict, produto_id: str) -> None:
 
 
 async def _gravar_alerta(session: AsyncSession, produto_id: UUID) -> None:
+    # Relê o produto: a fila pode atrasar e o estoque já ter voltado ao normal.
     produto = await session.get(Produto, produto_id)
     if produto is None or produto.quantidade_em_estoque > settings.estoque_baixo_limite:
         return

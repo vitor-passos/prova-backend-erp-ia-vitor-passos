@@ -1,3 +1,9 @@
+"""Cache só do GET por id. A listagem muda com filtro e página, então não entra aqui.
+
+O TTL é a rede de segurança: PATCH e DELETE apagam a chave, mas o prazo cobre
+o processo que cair entre gravar no banco e o DEL.
+"""
+
 from uuid import UUID
 
 from redis.asyncio import Redis

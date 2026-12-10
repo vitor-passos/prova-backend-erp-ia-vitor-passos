@@ -7,7 +7,7 @@ def consultar_estoque(
     preco_min: float | None = None,
     preco_max: float | None = None,
 ) -> list[dict]:
-    """Estoque abaixo de quantidade_maxima é estrito. Preço mínimo e máximo são inclusivos."""
+    """quantidade_maxima é exclusiva ("abaixo de 10" não inclui 10). A faixa de preço é inclusiva."""
     encontrados = []
     nome_busca = nome.casefold() if nome else None
     for produto in PRODUTOS:
